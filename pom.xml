@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+                             https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>se.hirt.searobots</groupId>
+    <artifactId>searobots-claude-sonnet55</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <name>SeaRobots Sonnet 5.5</name>
+    <description>Headless match harness for SeaRobots. This repo has no submarine or torpedo controller yet.</description>
+
+    <!--
+        The SeaRobots League never runs this file. It compiles src/main/java against searobots-api
+        alone with javac (release 25, -proc:none). Everything here is for local development only.
+    -->
+
+    <properties>
+        <maven.compiler.release>25</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <searobots.version>0.1.4</searobots.version>
+        <junit.version>5.11.4</junit.version>
+
+        <!-- This class does not exist yet, so -Pwatch, -Pmatch33, -Pcheck and -Pmanifest do not work. -->
+        <sub.class>se.hirt.searobots.sub.sonnet55.SonnetSubmarine</sub.class>
+        <sub.description>No controller yet.</sub.description>
+        <license>BSD-3-Clause</license>
+
+        <!-- Overridable defaults for -Pwatch, -Pmatch33 and -Preplay -->
+        <opponent>claude</opponent>
+        <games>33</games>
+        <seed></seed>
+        <speed>1</speed>
+        <threads>12</threads>
+        <combatMinutes>120</combatMinutes>
+        <extraCp></extraCp>
+        <replay>replays/match.srl</replay>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>se.hirt.searobots</groupId>
+            <artifactId>searobots-api</artifactId>
+            <version>${searobots.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>se.hirt.searobots</groupId>
+            <artifactId>searobots-engine</artifactId>
+            <version>${searobots.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.14.0</version>
+                <configuration>
+                    <proc>none</proc>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.2</version>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <profile>
+            <id>mac</id>
+            <activation>
+                <os>
+                    <family>mac</family>
+                </os>
+            </activation>
+            <properties>
+                <viewer.jvmArgs>-XstartOnFirstThread</viewer.jvmArgs>
+            </properties>
+        </profile>
+        <profile>
+            <id>non-mac</id>
+            <activation>
+                <os>
+                    <family>!mac</family>
+                </os>
+            </activation>
+            <properties>
+                <viewer.jvmArgs>-Dsearobots.viewer=true</viewer.jvmArgs>
+            </properties>
+        </profile>
+
+        <!-- Live 3D match: mvn -Pwatch [-Dopponent=codex] [-Dseed=2c] [-Dspeed=4] -->
+        <profile>
+            <id>watch</id>
+            <dependencies>
+                <dependency>
+                    <groupId>se.hirt.searobots</groupId>
+                    <artifactId>searobots-viewer</artifactId>
+                    <version>${searobots.version}</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+            <build>
+                <defaultGoal>test-compile exec:exec</defaultGoal>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <configuration>
+                            <executable>java</executable>
+                            <classpathScope>test</classpathScope>
+                            <arguments>
+                                <argument>${viewer.jvmArgs}</argument>
+                                <argument>-XX:+UseZGC</argument>
+                                <argument>-Xmx2g</argument>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>se.hirt.searobots.viewer.SubmarineScene3D</argument>
+                                <argument>--ship1</argument>
+                                <argument>${sub.class}</argument>
+                                <argument>--ship2</argument>
+                                <argument>${opponent}</argument>
+                                <argument>--speed</argument>
+                                <argument>${speed}</argument>
+                                <argument>--seed</argument>
+                                <argument>${seed}</argument>
+                            </arguments>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- Open a recorded replay: mvn -Preplay -Dreplay=replays/foo.srl -->
+        <profile>
+            <id>replay</id>
+            <dependencies>
+                <dependency>
+                    <groupId>se.hirt.searobots</groupId>
+                    <artifactId>searobots-viewer</artifactId>
+                    <version>${searobots.version}</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+            <build>
+                <defaultGoal>test-compile exec:exec</defaultGoal>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <configuration>
+                            <executable>java</executable>
+                            <classpathScope>test</classpathScope>
+                            <arguments>
+                                <argument>${viewer.jvmArgs}</argument>
+                                <argument>-XX:+UseZGC</argument>
+                                <argument>-Xmx2g</argument>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>se.hirt.searobots.viewer.SubmarineScene3D</argument>
+                                <argument>--replay</argument>
+                                <argument>${replay}</argument>
+                            </arguments>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- League-style series: mvn -Pmatch33 [-Dopponent=claude|codex|gemini|default|all] [-Dseed=202612] -->
+        <profile>
+            <id>match33</id>
+            <build>
+                <defaultGoal>test-compile exec:exec</defaultGoal>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <configuration>
+                            <executable>java</executable>
+                            <classpathScope>test</classpathScope>
+                            <arguments>
+                                <argument>-XX:+UseZGC</argument>
+                                <argument>-Xmx4g</argument>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>se.hirt.searobots.engine.LeagueSparringRunner</argument>
+                                <argument>--sub</argument>
+                                <argument>${sub.class}</argument>
+                                <argument>--vs</argument>
+                                <argument>${opponent}</argument>
+                                <argument>--games</argument>
+                                <argument>${games}</argument>
+                                <argument>--combat-minutes</argument>
+                                <argument>${combatMinutes}</argument>
+                                <argument>--threads</argument>
+                                <argument>${threads}</argument>
+                                <argument>--record-losses</argument>
+                                <argument>target/replays</argument>
+                                <argument>--extra-cp</argument>
+                                <argument>${extraCp}</argument>
+                                <argument>--seed</argument>
+                                <argument>${seed}</argument>
+                            </arguments>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- League pre-flight check: mvn -Pcheck -->
+        <profile>
+            <id>check</id>
+            <build>
+                <defaultGoal>test-compile exec:exec</defaultGoal>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <configuration>
+                            <executable>java</executable>
+                            <classpathScope>test</classpathScope>
+                            <arguments>
+                                <argument>-Xmx2g</argument>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>se.hirt.searobots.engine.LeaguePreflight</argument>
+                                <argument>--sub</argument>
+                                <argument>${sub.class}</argument>
+                            </arguments>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- League registration manifest: mvn -Pmanifest -->
+        <profile>
+            <id>manifest</id>
+            <build>
+                <defaultGoal>test-compile exec:exec</defaultGoal>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <configuration>
+                            <executable>java</executable>
+                            <classpathScope>test</classpathScope>
+                            <arguments>
+                                <argument>-Xmx1g</argument>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>se.hirt.searobots.engine.LeaguePreflight</argument>
+                                <argument>--sub</argument>
+                                <argument>${sub.class}</argument>
+                                <argument>--no-smoke</argument>
+                                <argument>--manifest</argument>
+                                <argument>--license</argument>
+                                <argument>${license}</argument>
+                                <argument>--description</argument>
+                                <argument>${sub.description}</argument>
+                            </arguments>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>
