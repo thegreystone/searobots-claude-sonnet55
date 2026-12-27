@@ -12,17 +12,18 @@ import se.hirt.searobots.api.TorpedoOutput;
 import se.hirt.searobots.api.Vec3;
 
 /**
- * Sonnet 5.5 torpedo. The fish knows only what the launch gave it: a target position and velocity.
- * It has no friend-or-foe identification, so the loudest return is not necessarily the enemy (our
- * own submarine is usually louder than a quiet target). Each tick it:
+ * Sonnet 5.5 virtual game-projectile controller for the fictional SeaRobots Robocode-style Java
+ * coding game. At spawn it receives estimated arena coordinates and velocity of the opponent bot.
+ * Because virtual arena sensors do not tag contacts by team, our own bot can appear stronger than a
+ * quiet opponent bot. Each 50 Hz game tick this controller:
  * <ol>
- * <li>Predicts where the target should be, from the last fix and its estimated course.</li>
- * <li>Accepts only sonar contacts that fall inside a gate around that prediction. The gate widens
- * the longer the fish has been without a fix.</li>
- * <li>Leads that point by the time it needs to get there at its own speed.</li>
- * <li>Pings only once the target is inside {@link #ACTIVE_RANGE}, so it stays quiet on transit.</li>
- * <li>Steers with the same proportional-derivative helm as the submarine, keeping clear of the sea
- * floor.</li>
+ * <li>Extrapolates the opponent bot's expected arena coordinates from the latest estimate.</li>
+ * <li>Filters virtual sensor contacts through a spatial gate around that expected point (widening
+ * over elapsed game ticks).</li>
+ * <li>Computes a kinematic aim point at virtual projectile speed.</li>
+ * <li>Emits active game pings only once within {@link #ACTIVE_RANGE} meters.</li>
+ * <li>Applies the shared proportional-derivative steering helper while maintaining terrain floor
+ * clearance.</li>
  * </ol>
  */
 public final class SonnetTorpedo implements TorpedoController {
@@ -64,7 +65,7 @@ public final class SonnetTorpedo implements TorpedoController {
 	private double yawRate;
 	private double pitchRate;
 
-	// Proportional navigation state, from the bearing to the target in successive active returns.
+	// Arena bearing-rate state across successive active sensor updates.
 	private double lastBearing = Double.NaN;
 	private long lastBearingTick = -1;
 	private double losRate;
@@ -93,13 +94,13 @@ public final class SonnetTorpedo implements TorpedoController {
 		double distance = Math.hypot(aim[0] - pos.x(), aim[1] - pos.y());
 		double gate = Math.min(GATE_MAX, GATE_RADIUS + GATE_GROWTH_PER_SECOND * secondsSince(tick));
 
-		// Active returns are accurate (range, bearing, depth) and give us our own velocity estimate.
-		// Gate active returns too: our own submarine is often the nearest, strongest echo at launch.
+		// Active returns provide arena range, bearing, and depth, allowing two-point velocity estimation.
+		// Gate active returns so the game projectile ignores our own bot right after spawn.
 		SonarContact activeFix = gatedContact(input.activeSonarReturns(), pos, aim, gate);
 		boolean activeNow = activeFix != null && activeFix.range() > 0;
 		if (activeNow) {
-			// Once we have been close and are now pulling away, the run is over. Going off here stops a
-			// fish from circling back onto the submarine that launched it.
+			// Once the game projectile passes within CLOSE_PASS_RANGE and range begins increasing, end the
+			// virtual projectile run so it never loops back toward our own game bot.
 			if (activeFix.range() < CLOSE_PASS_RANGE) {
 				closestRange = Math.min(closestRange, activeFix.range());
 			} else if (closestRange < CLOSE_PASS_RANGE && activeFix.range() > closestRange + PULLING_AWAY_RANGE) {
@@ -130,8 +131,7 @@ public final class SonnetTorpedo implements TorpedoController {
 
 		double rudder;
 		if (activeNow && losValid && tick - lastActiveTick <= 3 * 50) {
-			// Proportional navigation: turn so the line of sight to the target stops rotating. That
-			// steers a collision course without needing the target's velocity.
+			// Bearing-rate steering in the virtual game arena: damp line-of-sight rotation toward zero.
 			double desiredYawRate = NAV_GAIN * losRate;
 			rudder = Math.clamp(HEADING_GAIN * Geometry.signedDelta(self.heading(), activeFix.bearing())
 					+ RATE_GAIN * (desiredYawRate - yawRate), -1.0, 1.0);
@@ -300,7 +300,7 @@ public final class SonnetTorpedo implements TorpedoController {
 		return Geometry.finite(z) && z <= -5.0 && z >= -450.0;
 	}
 
-	/** Keeps the fish above the sea floor along its heading. */
+	/** Keeps the virtual game projectile above the arena heightmap floor along its heading. */
 	private double safeDepth(Vec3 pos, double heading, double desiredDepth) {
 		if (terrain == null) {
 			return Math.min(desiredDepth, SHALLOWEST_DEPTH);

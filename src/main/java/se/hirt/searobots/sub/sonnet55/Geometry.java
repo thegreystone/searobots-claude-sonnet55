@@ -1,8 +1,9 @@
 package se.hirt.searobots.sub.sonnet55;
 
 /**
- * Plane geometry helpers. Bearings are radians clockwise from north (+Y), so a bearing {@code b}
- * points along {@code (sin b, cos b)} in world (x, y) coordinates.
+ * Plane geometry helpers for the fictional SeaRobots Robocode-style Java coding game. Bearings are
+ * radians clockwise from north (+Y), so a bearing {@code b} points along {@code (sin b, cos b)} in
+ * virtual arena (x, y) coordinates.
  */
 final class Geometry {
 
@@ -33,9 +34,9 @@ final class Geometry {
 	}
 
 	/**
-	 * Smallest positive time {@code t} at which a shot of speed {@code shotSpeed}, launched from the
-	 * origin, meets a target that starts at {@code (dx, dy)} and moves with velocity {@code (vx, vy)}.
-	 * Solves {@code |d + v t| = s t}. Returns NaN when no intercept exists.
+	 * Smallest positive time {@code t} at which a game projectile of speed {@code shotSpeed}, starting at
+	 * the origin, reaches a moving arena point starting at {@code (dx, dy)} with velocity {@code (vx, vy)}.
+	 * Solves {@code |d + v t| = s t}. Returns NaN when no geometric solution exists.
 	 */
 	static double interceptTime(double dx, double dy, double vx, double vy, double shotSpeed) {
 		double a = vx * vx + vy * vy - shotSpeed * shotSpeed;
