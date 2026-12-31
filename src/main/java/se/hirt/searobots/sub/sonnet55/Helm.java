@@ -1,8 +1,9 @@
 package se.hirt.searobots.sub.sonnet55;
 
 /**
- * Proportional-derivative control laws shared by the submarine and its torpedoes. Each returns an
- * actuator command in [-1, 1] (or a target pitch in radians).
+ * Proportional-derivative steering helpers shared by the game bot and its virtual game projectiles
+ * in the fictional SeaRobots Java coding game. Each returns a normalized control value in [-1, 1]
+ * (or a target pitch angle in radians).
  */
 final class Helm {
 

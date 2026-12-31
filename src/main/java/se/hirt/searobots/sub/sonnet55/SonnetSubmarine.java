@@ -24,19 +24,21 @@ import se.hirt.searobots.api.TorpedoLaunchCommand;
 import se.hirt.searobots.api.Vec3;
 
 /**
- * Sonnet 5.5 submarine. One controller per submarine; it fires torpedoes through
- * {@link SonnetTorpedo}.
+ * Sonnet 5.5 game bot controller for the fictional SeaRobots Robocode-style Java coding game.
+ * Each virtual arena match runs discrete 50 Hz game ticks with arcade hit points (HP); game
+ * projectiles are steered via {@link SonnetTorpedo}.
  * <p>
- * Each tick the controller does four things:
+ * Each game tick the bot controller performs four steps:
  * <ol>
- * <li>Sorts sonar into torpedo threats (ignoring its own fish) and enemy submarine contacts.</li>
- * <li>Keeps a {@link SonarTrack} on the enemy so it can coast between detections.</li>
- * <li>Picks a mode: EVADE a torpedo, ATTACK with a firing solution, HUNT a known contact, or SEARCH.</li>
- * <li>Turns the mode into rudder, planes, throttle and clutch, after the boundary and sea-floor
- * overrides.</li>
+ * <li>Partitions virtual sensor contacts into incoming game projectiles (ignoring our own launched
+ * projectiles) and opponent bot contacts.</li>
+ * <li>Maintains a {@link SonarTrack} estimate on the opponent bot between virtual sensor updates.</li>
+ * <li>Selects an arena behavior state: EVADE an incoming projectile, ATTACK with a kinematic lead
+ * solution, HUNT a tracked contact, or SEARCH waypoints.</li>
+ * <li>Converts the behavior state into rudder, stern-plane, throttle, and clutch actuator values
+ * after arena boundary and terrain floor safety checks.</li>
  * </ol>
- * Firing uses a lead intercept: the tube points at the predicted meeting point for a torpedo
- * running at {@link #TORPEDO_SPEED}, not at where the enemy is now.
+ * Arena launches aim toward the predicted geometric meeting point at {@link #TORPEDO_SPEED}.
  */
 public final class SonnetSubmarine implements SubmarineController {
 
@@ -64,10 +66,10 @@ public final class SonnetSubmarine implements SubmarineController {
 	private static final double WAYPOINT_ARRIVAL = 350.0;
 	private static final double BOUNDARY_MARGIN = 1_100.0;
 
-	// Fire control.
+	// Virtual arena projectile launch parameters (SeaRobots coding game).
 	private static final double TORPEDO_SPEED = 22.0;
-	private static final double FUSE_RADIUS = 5.0; // closest fuse: the blast is strongest at the hull
-	// Fire from close range: a fish has about 240 s of fuel, and a fleeing target opens the gap at 10-13 m/s.
+	private static final double FUSE_RADIUS = 5.0; // virtual arena scoring trigger radius in game meters
+	// Launch at short arena spacing: a game projectile has ~240 s of virtual tick budget, while a moving bot shifts at 10-13 m/s.
 	private static final double FIRE_MIN_RANGE = 600.0;
 	private static final double FIRE_MAX_RANGE = 1_400.0;
 	private static final double ATTACK_RANGE = 3_500.0;
@@ -202,10 +204,10 @@ public final class SonnetSubmarine implements SubmarineController {
 
 		Plan plan;
 		if (tick < threatUntilTick) {
-			// Turn beam-on to the threat and sprint. Measured against a run-away heading, beam won more games.
+			// Steer 90 degrees across the incoming projectile bearing and accelerate in the arena.
 			plan = new Plan("EVADE", Geometry.wrapTwoPi(threatBearing + Math.PI / 2.0), EVADE_DEPTH, EVADE_THROTTLE);
 		} else if (tick < breakUntilTick) {
-			// Just fired: turn off the firing line so our own fish cannot come back onto us.
+			// Post-launch maneuver: turn off the launch bearing so our own game projectile stays clear of our bot.
 			plan = new Plan("BREAK", breakHeading, lastTargetDepth, ATTACK_THROTTLE);
 		} else if (est == null) {
 			plan = planSearch(pos, tick);
@@ -221,7 +223,7 @@ public final class SonnetSubmarine implements SubmarineController {
 
 	// ── Sensing ──────────────────────────────────────────────────────
 
-	/** Strongest torpedo contact that is not one of our own fish. */
+	/** Strongest game-projectile sensor contact that is not one of our own launched projectiles. */
 	private SonarContact strongestThreat(SubmarineInput input, long tick, Vec3 pos) {
 		SonarContact best = null;
 		for (SonarContact c : input.activeSonarReturns()) {
@@ -243,7 +245,7 @@ public final class SonnetSubmarine implements SubmarineController {
 		return best == null || c.signalExcess() > best.signalExcess() ? c : best;
 	}
 
-	/** Best enemy submarine contact: an active return if we have one, else the loudest passive one. */
+	/** Best opponent game-bot contact: an active ping return if available, else the strongest passive contact. */
 	private static SonarContact strongestContact(SubmarineInput input) {
 		SonarContact activeBest = null;
 		for (SonarContact c : input.activeSonarReturns()) {
@@ -301,7 +303,7 @@ public final class SonnetSubmarine implements SubmarineController {
 
 		double heading = aimBearing;
 		if (range < FIRE_MIN_RANGE) {
-			// Too close to shoot safely: break off onto a beam, away from the target.
+			// Inside minimum arena launch distance: turn perpendicular to open spacing in the game grid.
 			heading = Geometry.wrapTwoPi(Geometry.bearing(est.x(), est.y(), pos.x(), pos.y()) + Math.PI / 2.0);
 		}
 
@@ -312,7 +314,7 @@ public final class SonnetSubmarine implements SubmarineController {
 		double alignError = Math.abs(Geometry.signedDelta(pose.heading(), aimBearing));
 		boolean rangeOk = range >= FIRE_MIN_RANGE && range <= FIRE_MAX_RANGE;
 		boolean solutionOk = est.solutionQuality() >= FIRE_MIN_QUALITY && est.secondsSinceFix() <= FIRE_FIX_AGE_SECONDS;
-		// A fish leaves at our depth and pitch and has very little vertical authority, so it must start level with the target.
+		// Game projectiles spawn at our bot's depth and pitch with limited vertical rate, so align depth first.
 		boolean depthOk = Math.abs(pos.z() - lastTargetDepth) <= FIRE_DEPTH_TOLERANCE
 				&& Math.abs(pose.pitch()) <= Math.toRadians(5.0);
 		if (rangeOk && solutionOk && depthOk && alignError <= FIRE_ALIGN && self.torpedoesRemaining() > 0
@@ -333,7 +335,7 @@ public final class SonnetSubmarine implements SubmarineController {
 		}
 		output.publishFiringSolution(new FiringSolution(est.x(), est.y(), est.estimatedHeading(),
 				est.estimatedSpeed(), est.solutionQuality()));
-		// The fish reads its own target position and velocity from here and leads the target itself.
+		// Pass estimated opponent arena coordinates and velocity string to our TorpedoController.
 		String mission = String.format(Locale.ROOT, "%.1f,%.1f,%.1f,%.2f,%.2f", est.x(), est.y(), lastTargetDepth, vx,
 				vy);
 		output.launchTorpedo(new TorpedoLaunchCommand(pose.heading(), 0.0, FUSE_RADIUS, mission));
@@ -351,8 +353,8 @@ public final class SonnetSubmarine implements SubmarineController {
 	}
 
 	/**
-	 * Predicted meeting point for a torpedo leaving now at {@link #TORPEDO_SPEED}, assuming the target keeps its
-	 * estimated course and speed. Returns {x, y, interceptTime}. Falls back to the present estimate.
+	 * Predicted geometric meeting point in the virtual arena for speed {@link #TORPEDO_SPEED}, assuming constant
+	 * opponent bot course and speed. Returns {x, y, interceptTime}, falling back to the present estimate.
 	 */
 	private static double[] leadPoint(Vec3 pos, SonarTrack.Estimate est) {
 		double vx = 0.0;

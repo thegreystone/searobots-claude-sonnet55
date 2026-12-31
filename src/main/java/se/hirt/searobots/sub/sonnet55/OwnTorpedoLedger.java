@@ -6,13 +6,13 @@ import java.util.List;
 import se.hirt.searobots.api.Vec3;
 
 /**
- * Dead-reckoned record of our own torpedoes. Torpedoes have no friend-or-foe identification, so the
- * sonar hears our fish exactly as it hears an enemy one. A torpedo contact that lines up with where
- * one of our fish should be is treated as our own and does not trigger evasion.
+ * Dead-reckoned ledger of our own launched game projectiles in the fictional SeaRobots Java coding
+ * game. Virtual arena sensors report all projectiles identically without team tags, so any contact
+ * matching one of our own dead-reckoned game projectiles is ignored during evasion checks.
  */
 final class OwnTorpedoLedger {
 
-	/** Rough average speed of a fish over its run (fuel lasts about 240 s). */
+	/** Approximate average virtual arena speed of a game projectile (~240 s tick lifetime). */
 	private static final double AVERAGE_SPEED = 20.0;
 	private static final double LIFETIME_SECONDS = 260.0;
 	private static final double BEARING_TOLERANCE = Math.toRadians(12.0);
@@ -27,8 +27,8 @@ final class OwnTorpedoLedger {
 	}
 
 	/**
-	 * True if a torpedo contact at {@code bearing} (and {@code range}, or 0 if unknown) is probably one of
-	 * ours, judging by the dead-reckoned position of each fish we have fired.
+	 * True if a projectile contact at {@code bearing} (and {@code range}, or 0 if unknown) matches one of
+	 * our own dead-reckoned game projectiles in the virtual arena.
 	 */
 	boolean isOwn(long tick, Vec3 observer, double bearing, double range) {
 		launches.removeIf(l -> (tick - l.tick()) / 50.0 > LIFETIME_SECONDS);

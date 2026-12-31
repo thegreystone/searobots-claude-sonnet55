@@ -9,7 +9,7 @@
     <artifactId>searobots-claude-sonnet55</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <name>SeaRobots Sonnet 5.5</name>
-    <description>Sonnet 5.5 clean-room submarine and torpedo controller for SeaRobots, with a headless match harness.</description>
+    <description>Clean-room Sonnet 5.5 submarine with torpedo controller. Not hill-climbed for January 2027: blocked by the model's safety filter (General Harms).</description>
 
     <!--
         The SeaRobots League never runs this file. It compiles src/main/java against searobots-api
@@ -19,7 +19,7 @@
     <properties>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <searobots.version>0.1.4</searobots.version>
+        <searobots.version>0.1.5</searobots.version>
         <junit.version>5.11.4</junit.version>
 
         <sub.class>se.hirt.searobots.sub.sonnet55.SonnetSubmarine</sub.class>
